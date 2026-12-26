@@ -7,54 +7,15 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    runs-on: macos-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install dependencies & Theos
-        run: |
-          set -e
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang lld make perl curl git zip unzip fakeroot xz-utils jq
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
-
-      - name: Install iOS SDK & Linux Toolchain
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          mkdir -p "$HOME/theos/sdks" "$HOME/theos/toolchain/linux/iphone"
-
-          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks_repo"
-          find "$HOME/theos/sdks_repo" -maxdepth 2 -name "*.sdk*" -exec cp -R {} "$HOME/theos/sdks/" \;
-
-          curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" \
-            "https://api.github.com/repos/theos/toolchain/releases" -o /tmp/releases.json
-
-          TOOLCHAIN_URL=$(jq -r 'if type=="array" then [.[].assets[]? | .browser_download_url | select(test("linux.*(arm64|x86_64|iphone).*\\.(tar\\.xz|tar\\.gz|tgz|zip)$"; "i"))] | .[0] // empty else empty end' /tmp/releases.json)
-
-          if [ -z "$TOOLCHAIN_URL" ]; then
-            echo "Khong lay duoc URL toolchain tu GitHub API. Noi dung tra ve:"
-            head -c 300 /tmp/releases.json || true
-            exit 1
-          fi
-
-          curl -L "$TOOLCHAIN_URL" -o /tmp/toolchain.pkg
-          case "$TOOLCHAIN_URL" in
-            *.zip) unzip -q /tmp/toolchain.pkg -d /tmp/tc_extract ;;
-            *) mkdir -p /tmp/tc_extract && tar -xf /tmp/toolchain.pkg -C /tmp/tc_extract ;;
-          esac
-
-          CLANG_BIN=$(find /tmp/tc_extract -type f -name "clang" | head -n 1)
-          if [ -n "$CLANG_BIN" ]; then
-            TC_ROOT=$(dirname "$(dirname "$CLANG_BIN")")
-            cp -R "$TC_ROOT"/* "$HOME/theos/toolchain/linux/iphone/"
-          fi
+      - name: Setup Theos
+        uses: beerpiss/theos-action@v1
+        with:
+          theos-sdks: https://github.com/theos/sdks
 
       - name: Build .deb package
         run: |
