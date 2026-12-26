@@ -18,7 +18,7 @@ jobs:
         run: |
           set -e
           sudo apt-get update
-          sudo apt-get install -y build-essential clang lld make perl curl git zip unzip fakeroot xz-utils python3
+          sudo apt-get install -y build-essential clang lld make perl curl git zip unzip fakeroot xz-utils jq
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
@@ -36,32 +36,11 @@ jobs:
           curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" \
             "https://api.github.com/repos/theos/toolchain/releases" -o /tmp/releases.json
 
-          TOOLCHAIN_URL=$(python3 - <<'PY'
-import json, sys
-with open("/tmp/releases.json", "r", encoding="utf-8", errors="ignore") as f:
-    raw = f.read().strip()
-try:
-    data = json.loads(raw)
-except Exception as e:
-    print("JSON_PARSE_ERROR:", e, raw[:300], file=sys.stderr)
-    sys.exit(0)
-if not isinstance(data, list):
-    print("API_NON_LIST:", str(data)[:300], file=sys.stderr)
-    sys.exit(0)
-urls = []
-for r in data:
-    if not isinstance(r, dict):
-        continue
-    for a in r.get("assets", []):
-        name = (a.get("name") or "").lower()
-        if "linux" in name and any(k in name for k in ("arm64", "x86_64", "iphone")) and name.endswith((".tar.xz", ".tar.gz", ".tgz", ".zip")):
-            urls.append(a.get("browser_download_url", ""))
-print(urls[0] if urls else "")
-PY
-)
+          TOOLCHAIN_URL=$(jq -r 'if type=="array" then [.[].assets[]? | .browser_download_url | select(test("linux.*(arm64|x86_64|iphone).*\\.(tar\\.xz|tar\\.gz|tgz|zip)$"; "i"))] | .[0] // empty else empty end' /tmp/releases.json)
 
           if [ -z "$TOOLCHAIN_URL" ]; then
-            echo "Khong lay duoc URL toolchain tu API theos/toolchain (kiem tra stderr phia tren)."
+            echo "Khong lay duoc URL toolchain tu GitHub API. Noi dung tra ve:"
+            head -c 300 /tmp/releases.json || true
             exit 1
           fi
 
