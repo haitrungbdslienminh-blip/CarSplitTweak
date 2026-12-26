@@ -16,17 +16,38 @@ jobs:
         run: |
           set -e
           sudo apt-get update
-          sudo apt-get install -y build-essential clang lld make perl curl git zip unzip fakeroot xz-utils
+          sudo apt-get install -y build-essential clang lld make perl curl git zip unzip fakeroot xz-utils python3
           git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
-      - name: Install iOS SDK & Rootless toolchain
+      - name: Install iOS SDK & Linux Toolchain
         run: |
           set -e
-          mkdir -p "$HOME/theos/sdks"
+          mkdir -p "$HOME/theos/sdks" "$HOME/theos/toolchain/linux/iphone"
+
           git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks_repo"
           find "$HOME/theos/sdks_repo" -maxdepth 2 -name "*.sdk*" -exec cp -R {} "$HOME/theos/sdks/" \;
+
+          TOOLCHAIN_URL=$(curl -s https://api.github.com/repos/theos/toolchain/releases \
+            | python3 -c "import sys,json; data=json.load(sys.stdin); urls=[a['browser_download_url'] for r in data for a in r.get('assets',[]) if 'linux' in a['name'].lower() and ('arm64' in a['name'].lower() or 'x86_64' in a['name'].lower() or 'iphone' in a['name'].lower()) and a['name'].endswith(('.tar.xz','.tar.gz','.tgz','.zip'))]; print(urls[0] if urls else '')")
+
+          if [ -z "$TOOLCHAIN_URL" ]; then
+            echo "Khong tim thay release toolchain Linux tu dong; kiem tra lai repo theos/toolchain"
+            exit 1
+          fi
+
+          curl -L "$TOOLCHAIN_URL" -o /tmp/toolchain.pkg
+          case "$TOOLCHAIN_URL" in
+            *.zip) unzip -q /tmp/toolchain.pkg -d /tmp/tc_extract ;;
+            *) mkdir -p /tmp/tc_extract && tar -xf /tmp/toolchain.pkg -C /tmp/tc_extract ;;
+          esac
+
+          CLANG_BIN=$(find /tmp/tc_extract -type f -name "clang" | head -n 1)
+          if [ -n "$CLANG_BIN" ]; then
+            TC_ROOT=$(dirname "$(dirname "$CLANG_BIN")")
+            cp -R "$TC_ROOT"/* "$HOME/theos/toolchain/linux/iphone/"
+          fi
 
       - name: Build .deb package
         run: |
