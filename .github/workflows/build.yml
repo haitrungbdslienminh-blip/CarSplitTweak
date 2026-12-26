@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -22,6 +24,8 @@ jobs:
           echo "$HOME/theos/bin" >> "$GITHUB_PATH"
 
       - name: Install iOS SDK & Linux Toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           mkdir -p "$HOME/theos/sdks" "$HOME/theos/toolchain/linux/iphone"
@@ -29,11 +33,35 @@ jobs:
           git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks_repo"
           find "$HOME/theos/sdks_repo" -maxdepth 2 -name "*.sdk*" -exec cp -R {} "$HOME/theos/sdks/" \;
 
-          TOOLCHAIN_URL=$(curl -s https://api.github.com/repos/theos/toolchain/releases \
-            | python3 -c "import sys,json; data=json.load(sys.stdin); urls=[a['browser_download_url'] for r in data for a in r.get('assets',[]) if 'linux' in a['name'].lower() and ('arm64' in a['name'].lower() or 'x86_64' in a['name'].lower() or 'iphone' in a['name'].lower()) and a['name'].endswith(('.tar.xz','.tar.gz','.tgz','.zip'))]; print(urls[0] if urls else '')")
+          curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/theos/toolchain/releases" -o /tmp/releases.json
+
+          TOOLCHAIN_URL=$(python3 - <<'PY'
+import json, sys
+with open("/tmp/releases.json", "r", encoding="utf-8", errors="ignore") as f:
+    raw = f.read().strip()
+try:
+    data = json.loads(raw)
+except Exception as e:
+    print("JSON_PARSE_ERROR:", e, raw[:300], file=sys.stderr)
+    sys.exit(0)
+if not isinstance(data, list):
+    print("API_NON_LIST:", str(data)[:300], file=sys.stderr)
+    sys.exit(0)
+urls = []
+for r in data:
+    if not isinstance(r, dict):
+        continue
+    for a in r.get("assets", []):
+        name = (a.get("name") or "").lower()
+        if "linux" in name and any(k in name for k in ("arm64", "x86_64", "iphone")) and name.endswith((".tar.xz", ".tar.gz", ".tgz", ".zip")):
+            urls.append(a.get("browser_download_url", ""))
+print(urls[0] if urls else "")
+PY
+)
 
           if [ -z "$TOOLCHAIN_URL" ]; then
-            echo "Khong tim thay release toolchain Linux tu dong; kiem tra lai repo theos/toolchain"
+            echo "Khong lay duoc URL toolchain tu API theos/toolchain (kiem tra stderr phia tren)."
             exit 1
           fi
 
