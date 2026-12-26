@@ -12,15 +12,27 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Theos
-        uses: beerpiss/theos-action@v1
-        with:
-          theos-sdks: https://github.com/theos/sdks
+      - name: Install dependencies & Theos
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld make perl curl git zip unzip fakeroot xz-utils
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Install iOS SDK & Rootless toolchain
+        run: |
+          set -e
+          mkdir -p "$HOME/theos/sdks"
+          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks_repo"
+          find "$HOME/theos/sdks_repo" -maxdepth 2 -name "*.sdk*" -exec cp -R {} "$HOME/theos/sdks/" \;
 
       - name: Build .deb package
         run: |
+          set -e
           make clean
-          make package FINALPACKAGE=1
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
