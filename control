@@ -1,0 +1,9 @@
+Package: com.vht.carsplit
+Name: CarSplit
+Version: 0.1.0
+Architecture: iphoneos-arm64
+Description: Mo ung dung bat ky & chia doi man hinh CarPlay (Rootless)
+Maintainer: Vu Hai Trung
+Author: Vu Hai Trung
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 15.0)
